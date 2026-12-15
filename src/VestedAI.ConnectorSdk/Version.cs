@@ -13,5 +13,5 @@ namespace VestedAI.ConnectorSdk;
 /// </remarks>
 public static class SdkInfo
 {
-    public const string Version = "0.10.1";
+    public const string Version = "0.11.0";
 }

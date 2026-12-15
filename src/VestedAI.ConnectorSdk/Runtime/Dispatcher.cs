@@ -140,6 +140,10 @@ internal sealed class Dispatcher
             ErpIdentifier             = req.ErpIdentifier ?? "",
             ErpDepartmentIdentifiers  = req.ErpDepartmentIdentifiers.ToArray(),
             SchemaContext             = ToSchemaContext(req.SchemaContext),
+            // Files the runtime resolved for [FileArgument] arguments (proto
+            // field 18). Empty — never null — for every other call, which is
+            // what an older hub sends.
+            Files                     = ToToolFiles(req.Files),
             // Lazy: most tools never read the credential, and one that doesn't
             // ask should neither pay for a decrypt nor fail because of one.
             Credentials = new VestedAI.ConnectorSdk.Credential.CredentialResolver(
@@ -148,6 +152,24 @@ internal sealed class Dispatcher
                 _connectorId,
                 req.UserId ?? ""),
         };
+    }
+
+    private static IReadOnlyList<Tool.ToolFile> ToToolFiles(
+        Google.Protobuf.Collections.RepeatedField<Vested.V1.ToolFile> files)
+    {
+        if (files.Count == 0)
+        {
+            return Array.Empty<Tool.ToolFile>();
+        }
+
+        return files
+            .Select(f => new Tool.ToolFile(
+                FileId:   f.FileId ?? "",
+                Name:     f.Name ?? "",
+                MimeType: f.MimeType ?? "",
+                Content:  f.Content.Memory,
+                Argument: f.Argument ?? ""))
+            .ToArray();
     }
 
     /// <summary>

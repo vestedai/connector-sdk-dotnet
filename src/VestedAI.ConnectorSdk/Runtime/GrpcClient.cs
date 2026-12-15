@@ -47,6 +47,12 @@ internal sealed class GrpcClient : IAsyncDisposable
     /// On a dead socket a PING times out and the stream errors, so the
     /// supervisor redials.
     /// </summary>
+    /// <summary>
+    /// Largest hub→connector message the channel accepts: 32 MB, above the
+    /// runtime's 20 MB per-call cap on resolved files plus the rest of the frame.
+    /// </summary>
+    internal const int MaxReceiveMessageBytes = 32 * 1024 * 1024;
+
     internal static GrpcChannelOptions BuildChannelOptions(bool insecure)
     {
         var handler = new SocketsHttpHandler
@@ -54,7 +60,15 @@ internal sealed class GrpcClient : IAsyncDisposable
             KeepAlivePingDelay = TimeSpan.FromSeconds(30),
             KeepAlivePingTimeout = TimeSpan.FromSeconds(10),
         };
-        var options = new GrpcChannelOptions { HttpHandler = handler };
+        var options = new GrpcChannelOptions
+        {
+            HttpHandler = handler,
+            // Grpc.Net.Client refuses an incoming message over 4 MB by default.
+            // A tool call carrying a file the platform resolved for a
+            // [FileArgument] (ToolCallRequest.files) can be larger: the runtime
+            // caps those at 20 MB per call, and the hub itself accepts 34 MB.
+            MaxReceiveMessageSize = MaxReceiveMessageBytes,
+        };
         if (insecure)
         {
             // Required for plain-text HTTP/2 without TLS.

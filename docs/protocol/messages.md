@@ -349,6 +349,9 @@ message ToolCallRequest {
 | `employee_no` | string | Calling user's HR/ERP employee number. Empty when unset. |
 | `erp_identifier` | string | Calling user's primary ERP identifier. Empty when unset. |
 | `erp_department_identifiers` | repeated string | ERP identifier of each department the calling user belongs to in the run's org (a user can be in several). Empty list when none. |
+| `files` | repeated ToolFile | (field 18, SDK 0.11.0+) Conversation files the runtime resolved for arguments the tool marked `"x-vested-file": true` (`[FileArgument]`). The model passed only the file id; the runtime accepted it only if it belongs to the run's own conversation, fetched the original bytes and carries them here — never in `args_json`. Empty for every other call. Surfaces as `ToolContext.Files`. |
+
+`ToolFile`: `file_id` (the id as it appears in `args_json`), `name`, `mime_type`, `content` (bytes, not base64), `size` (`len(content)`), `argument` (the top-level argument that referenced it). The runtime caps one call's files at 20 MB together; the SDK channel accepts messages up to 32 MB.
 
 ---
 

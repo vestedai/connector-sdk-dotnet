@@ -63,6 +63,24 @@ The following are PHP-, Python-, or Node-specific implementation details. They a
 
 ---
 
+## v0.11.0 Release Notes
+
+### v0.11.0 — `[FileArgument]`: tools receive uploaded files — ADDITIVE
+
+Additive; nothing to change in an existing connector.
+
+- **File arguments.** `[FileArgument]` on a `string` / `List<string>` Args property
+  lets a tool receive a file the user uploaded: the model passes the file id, the
+  platform delivers the original bytes in the new `ToolContext.Files`
+  (`FindFile` / `RequireFile`). See [API reference](api.md#fileargument--receiving-a-file-the-user-uploaded-0110).
+  Wire: new `ToolCallRequest.files` (proto field 18) and message `ToolFile`.
+- **Larger hub messages.** The gRPC channel now accepts hub→connector messages up
+  to 32 MB (was the 4 MB gRPC default), so a call carrying a file fits.
+- Tools without `[FileArgument]` publish byte-identical input schemas and receive
+  an empty `Files` list — an older hub never sends field 18.
+
+Intended git tag: `v0.11.0` (on the public mirror repo).
+
 ## v0.10.0 Release Notes
 
 ### v0.10.0 — `ParameterizedSql.Normalise` binds SQL parameter values — ADDITIVE

@@ -379,7 +379,8 @@ public static class DeclarationFactory
 
         // Generate JSON schemas synchronously, then normalize the $schema
         // dialect to draft-07.
-        var inputSchemaJson  = NormalizeSchemaDialect(JsonSchema.FromType(argsType, SchemaSettings).ToJson());
+        var inputSchemaJson  = ApplyFileArguments(
+            argsType, NormalizeSchemaDialect(JsonSchema.FromType(argsType, SchemaSettings).ToJson()), toolAttr.Key);
         var outputSchemaJson = NormalizeSchemaDialect(JsonSchema.FromType(resultType, SchemaSettings).ToJson());
 
         return new ToolDeclaration
@@ -403,6 +404,80 @@ public static class DeclarationFactory
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Marks every <see cref="FileArgumentAttribute"/> property of the args type
+    /// in the input schema with <c>"x-vested-file": true</c> — the keyword the
+    /// runtime reads to resolve a file id into the file's bytes (and strips
+    /// before the schema reaches the LLM). A schema without such a property is
+    /// returned unchanged, byte for byte.
+    /// </summary>
+    /// <exception cref="ConnectorException">
+    /// The marked property is not a string or a list of strings, or the schema
+    /// has no property for it (e.g. it is <c>[JsonIgnore]</c>d).
+    /// </exception>
+    internal static string ApplyFileArguments(Type argsType, string schemaJson, string toolKey)
+    {
+        var marked = argsType
+            .GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+            .Where(p => p.GetCustomAttributes(typeof(FileArgumentAttribute), inherit: true).Length > 0)
+            .ToList();
+        if (marked.Count == 0)
+        {
+            return schemaJson;
+        }
+
+        if (JsonNode.Parse(schemaJson) is not JsonObject root || root["properties"] is not JsonObject properties)
+        {
+            throw new ConnectorException(
+                $"[Tool(\"{toolKey}\")] {argsType.Name}: [FileArgument] needs an object args type with properties.");
+        }
+
+        foreach (var property in marked)
+        {
+            if (!IsFileArgumentType(property.PropertyType))
+            {
+                throw new ConnectorException(
+                    $"[Tool(\"{toolKey}\")] {argsType.Name}.{property.Name}: [FileArgument] needs a string (one file id) " +
+                    $"or a list of strings (several), not {property.PropertyType.Name}.");
+            }
+
+            var jsonName = property.GetCustomAttributes(typeof(System.Text.Json.Serialization.JsonPropertyNameAttribute), inherit: true)
+                               .Cast<System.Text.Json.Serialization.JsonPropertyNameAttribute>()
+                               .FirstOrDefault()?.Name
+                           ?? property.Name;
+            var key = properties.Select(kv => kv.Key).FirstOrDefault(k => k == jsonName)
+                      ?? properties.Select(kv => kv.Key).FirstOrDefault(k => string.Equals(k, jsonName, StringComparison.OrdinalIgnoreCase));
+            if (key is null || properties[key] is not JsonObject node)
+            {
+                throw new ConnectorException(
+                    $"[Tool(\"{toolKey}\")] {argsType.Name}.{property.Name}: [FileArgument] is on a property the input " +
+                    "schema does not contain (is it [JsonIgnore]d?).");
+            }
+
+            node[FileArgumentAttribute.SchemaKeyword] = true;
+        }
+
+        return root.ToJsonString();
+    }
+
+    private static bool IsFileArgumentType(Type type)
+    {
+        if (type == typeof(string))
+        {
+            return true;
+        }
+
+        if (type.IsArray)
+        {
+            return type.GetElementType() == typeof(string);
+        }
+
+        return type.IsGenericType
+               && type.GetGenericArguments() is [var element]
+               && element == typeof(string)
+               && typeof(System.Collections.Generic.IEnumerable<string>).IsAssignableFrom(type);
+    }
 
     /// <summary>
     /// Normalize raw NJsonSchema output into a document the hub will accept.

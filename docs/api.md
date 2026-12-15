@@ -250,8 +250,56 @@ public sealed record ToolContext(
 | `EmployeeNo` | string | Caller's ERP employee number. Empty string when unset. Source: proto field 10. |
 | `ErpIdentifier` | string | Caller's primary ERP user identifier (e.g. SAP user ID). Empty string when unset. Source: proto field 11. |
 | `ErpDepartmentIdentifiers` | `IReadOnlyList<string>` | ERP identifiers of every department the caller belongs to. Empty list (never null) when unset. Source: proto field 12 (repeated). |
+| `Files` | `IReadOnlyList<ToolFile>` | (0.11.0+) Conversation files the platform resolved for `[FileArgument]` arguments — original bytes, name, MIME type, the argument that named it. Empty list (never null) otherwise. Source: proto field 18 (repeated). Look one up with `FindFile(id)` (null when absent) or `RequireFile(id)` (throws `ConnectorException` with an explanation). |
 
 **Nullable note**: `EmployeeNo` and `ErpIdentifier` are always non-null strings (empty `""` when the hub sends no value). `ErpDepartmentIdentifiers` is always a non-null list (`Array.Empty<string>()` when absent). The three ERP fields are `init`-only properties rather than positional record parameters because C# positional parameters cannot default to collection literals while satisfying `TreatWarningsAsErrors` with nullable reference types enabled.
+
+### `[FileArgument]` — receiving a file the user uploaded (0.11.0+)
+
+Put `[FileArgument]` on a `string` (one file id) or a list/array of strings
+(several) in your Args class. The model passes only the file's id — the id shown
+in the conversation's `[Files attached…]` list — and the platform delivers the
+file to your handler in `ctx.Files`:
+
+```csharp
+public class Args
+{
+    [JsonPropertyName("fileId")]
+    [FileArgument]
+    [Description("Id of the attached file to upload.")]
+    public string? FileId { get; set; }
+}
+
+public override async Task<Result> HandleAsync(Args args, ToolContext ctx)
+{
+    ToolFile file = ctx.RequireFile(args.FileId!);   // FileId, Name, MimeType, Content, Size, Argument
+    await Upload(file.Name, file.Content);           // ReadOnlyMemory<byte>, the original bytes
+    ...
+}
+```
+
+The declaration emits `"x-vested-file": true` on that property (the runtime
+strips it before the schema reaches the LLM). Before your tool is called the
+runtime:
+
+- accepts only an id that belongs to the run's own conversation — and so the
+  caller's tenant. Any other id is refused with a message listing the
+  conversation's files, and your tool is **not called**;
+- fetches the original bytes (never the model's copy) and sends them on the tool
+  call's `files` field — never inside the arguments, so no file body reaches the
+  model, the request log or the argument validator;
+- caps the files of one call at 20 MB together. Apply your own, smaller limit
+  if your backend has one.
+
+Do not ask the model for base64 file content: it does not hold the bytes, and
+writing them costs about one output token per three bytes, so a real file runs
+past the model's output limit. Keep a base64 argument, if at all, for small text
+the model writes itself.
+
+Requires a hub with file-argument support; on an older hub the id arrives but
+`ctx.Files` is empty, and `RequireFile` explains that. The channel accepts
+hub messages up to 32 MB (`GrpcChannelOptions.MaxReceiveMessageSize`; gRPC's
+default is 4 MB) so a file-carrying call fits.
 
 ---
 

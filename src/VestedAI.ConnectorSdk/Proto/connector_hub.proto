@@ -309,6 +309,25 @@ message ToolCallRequest {
   // Laravel on every call. Present only for a tenant copy of a platform
   // connector; empty for every other connector.
   repeated TenantConnection connections = 17;
+  // Conversation files the RUNTIME resolved for this call. Present only when
+  // the tool's input schema marks an argument as a file reference (the
+  // property carries "x-vested-file": true) and the model passed a file id in
+  // it. The model only ever sends the id: the runtime checked each one
+  // against the run's own attached files (this conversation, this tenant),
+  // fetched the original bytes the way read_attachment does, and carries them
+  // here — never inside args_json. Empty for every other tool, which is what
+  // keeps existing connectors unchanged.
+  repeated ToolFile files = 18;
+}
+
+// One conversation file resolved by the runtime for a ToolCallRequest.
+message ToolFile {
+  string file_id   = 1; // the id the model passed, as it appears in args_json
+  string name      = 2; // original file name, e.g. "invoice.pdf"
+  string mime_type = 3; // e.g. "application/pdf"
+  bytes  content   = 4; // the original bytes (not base64)
+  int64  size      = 5; // len(content)
+  string argument  = 6; // the top-level argument that referenced it, e.g. "fileId"
 }
 
 message TenantConnection {

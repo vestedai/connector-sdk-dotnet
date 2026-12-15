@@ -13,7 +13,7 @@ Connect any .NET service to the Vested AI platform. The SDK opens a long-lived g
 dotnet add package VestedAI.ConnectorSdk
 ```
 
-Requires .NET 8 (LTS). Or run the Docker image: `vestedai/vested-ai-connector-sdk-dotnet:0.10.0` (also `:latest`, multi-arch amd64/arm64).
+Requires .NET 8 (LTS). Or run the Docker image: `vestedai/vested-ai-connector-sdk-dotnet:0.11.0` (also `:latest`, multi-arch amd64/arm64).
 
 ## Connector Snippet
 
@@ -125,6 +125,14 @@ The handler needs a private key to open sealed envelopes — set
 failing every credential check later with a puzzling message. Full guide:
 [Per-user credentials](docs/credentials.md).
 
+### `[FileArgument]` — receive a file the user uploaded (0.11.0+)
+
+Mark a `string` (or `List<string>`) Args property `[FileArgument]`. The model
+passes only the file's id; the platform checks it belongs to the run's own
+conversation, fetches the original bytes and delivers them in `ctx.Files` —
+never in the arguments. Read it with `ctx.RequireFile(args.FileId)`. Never ask
+the model for base64 file content. Details: [API reference](docs/api.md).
+
 ### `[RelationalSource]` — expose a database to schema extraction
 
 Put `[RelationalSource]` on your `IRelationalSchemaProvider`. Declaring one is
@@ -234,7 +242,7 @@ This differs from writing your own LLM client. The connector does not call the L
 
 ## License + Status
 
-MIT. Current release: **v0.10.0** (.NET 8, C# attribute API, POCO + NJsonSchema args, connector-declared tool sensitivity, `[Credential]` and `[RelationalSource]` Register declarations, `[RelationalSource]` scopes/defaultScope with a bootstrap throw, `[Tool(Agents = ...)]` shared across agents, `[RelationalSource(ParamsArg = ...)]` bind parameters with the `ParameterizedSql` normaliser helper). On [NuGet](https://www.nuget.org/packages/VestedAI.ConnectorSdk) (`dotnet add package VestedAI.ConnectorSdk`) and [Docker Hub](https://hub.docker.com/r/vestedai/vested-ai-connector-sdk-dotnet).
+MIT. Current release: **v0.11.0** (.NET 8, C# attribute API, POCO + NJsonSchema args, connector-declared tool sensitivity, `[Credential]` and `[RelationalSource]` Register declarations, `[RelationalSource]` scopes/defaultScope with a bootstrap throw, `[Tool(Agents = ...)]` shared across agents, `[RelationalSource(ParamsArg = ...)]` bind parameters with the `ParameterizedSql` normaliser helper, `[FileArgument]` conversation files delivered in `ToolContext.Files`). On [NuGet](https://www.nuget.org/packages/VestedAI.ConnectorSdk) (`dotnet add package VestedAI.ConnectorSdk`) and [Docker Hub](https://hub.docker.com/r/vestedai/vested-ai-connector-sdk-dotnet).
 
 ## Other language SDKs
 

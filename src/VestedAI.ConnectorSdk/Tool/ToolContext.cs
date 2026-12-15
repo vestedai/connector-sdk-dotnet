@@ -59,6 +59,58 @@ public sealed record ToolContext(
     public bool HasCredential() => Credentials?.HasCredential() ?? false;
 
     /// <summary>
+    /// Conversation files the platform resolved for this call: one per file id
+    /// the model passed in a <see cref="FileArgumentAttribute"/> argument, with
+    /// the original bytes. Empty for a tool without file arguments, when the
+    /// model left them empty, or on a hub that does not resolve files. Never null.
+    /// Source: <c>ToolCallRequest.files</c> (proto field 18).
+    /// </summary>
+    /// <remarks>
+    /// Every entry has already been checked by the platform: the id belongs to
+    /// the calling run's own conversation (and so the caller's tenant), and the
+    /// bytes are that file's. A connector never fetches files itself.
+    /// </remarks>
+    public IReadOnlyList<ToolFile> Files { get; init; } = Array.Empty<ToolFile>();
+
+    /// <summary>
+    /// The resolved file with this id, or null when the platform sent none
+    /// (an empty id included).
+    /// </summary>
+    public ToolFile? FindFile(string? fileId)
+    {
+        if (string.IsNullOrWhiteSpace(fileId))
+        {
+            return null;
+        }
+
+        var id = fileId.Trim();
+        foreach (var file in Files)
+        {
+            if (string.Equals(file.FileId, id, StringComparison.Ordinal))
+            {
+                return file;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The resolved file with this id. Throws
+    /// <see cref="VestedAI.ConnectorSdk.Errors.ConnectorException"/> — whose
+    /// message reaches the model as the tool error — when the platform did not
+    /// deliver it: the argument is not marked <see cref="FileArgumentAttribute"/>,
+    /// or the hub predates file arguments. (An id the platform refused never
+    /// reaches the handler at all.)
+    /// </summary>
+    public ToolFile RequireFile(string fileId)
+    {
+        return FindFile(fileId) ?? throw new VestedAI.ConnectorSdk.Errors.ConnectorException(
+            $"File '{fileId}' was not delivered with this tool call. The platform delivers a file only for an " +
+            "argument marked [FileArgument], and only from a hub that supports file arguments (connector SDK 0.11.0+).");
+    }
+
+    /// <summary>
     /// The calling user's credentials for this integration, decrypted.
     ///
     /// The envelope is opened and its identity binding verified inside the SDK,
